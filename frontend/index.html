@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiMo AI Studio — Powered by Xiaomi MiMo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>" />
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo">
+        <div class="logo-icon">MI</div>
+        <h1>MiMo AI Studio</h1>
+        <span class="badge">v1.0</span>
+      </div>
+      <div class="api-key-section">
+        <span id="apiStatus" class="status-badge disconnected">
+          <span class="status-dot"></span> No API Key
+        </span>
+        <input type="password" id="apiKeyInput" class="api-key-input"
+               placeholder="Enter your MiMo API key..." />
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="tab-nav">
+      <button class="tab-btn active" data-tab="chatPanel">
+        <span class="tab-icon">&#128172;</span> Chat
+      </button>
+      <button class="tab-btn" data-tab="ttsPanel">
+        <span class="tab-icon">&#127908;</span> Text-to-Speech
+      </button>
+      <button class="tab-btn" data-tab="voiceDesignPanel">
+        <span class="tab-icon">&#127912;</span> Voice Design
+      </button>
+      <button class="tab-btn" data-tab="summarizePanel">
+        <span class="tab-icon">&#128221;</span> Summarize
+      </button>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+      <!-- ── Chat Panel ──────────────────────────────────────────────── -->
+      <div id="chatPanel" class="tab-panel active">
+        <div class="chat-container">
+          <div class="chat-sidebar">
+            <div class="card" style="flex-shrink:0">
+              <div class="card-title">Settings</div>
+              <div class="form-group">
+                <label>Model</label>
+                <select id="chatModel"></select>
+              </div>
+              <div class="form-group">
+                <label>Temperature</label>
+                <input type="number" id="chatTemp" value="0.7" min="0" max="2" step="0.1" />
+              </div>
+              <div class="form-group">
+                <label>Max Tokens</label>
+                <input type="number" id="chatMaxTokens" value="2048" min="64" max="8192" step="64" />
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="clearChat()" style="width:100%">
+                Clear Chat
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-main">
+            <div id="chatMessages" class="chat-messages">
+              <div class="welcome-message">
+                <div class="welcome-icon">&#129302;</div>
+                <h2>Welcome to MiMo AI Studio</h2>
+                <p>Start a conversation with Xiaomi MiMo AI. Try one of these prompts:</p>
+                <div class="feature-chips">
+                  <span class="feature-chip">Explain quantum computing simply</span>
+                  <span class="feature-chip">Write a Python web scraper</span>
+                  <span class="feature-chip">Create a marketing plan</span>
+                  <span class="feature-chip">Translate to Chinese</span>
+                </div>
+              </div>
+            </div>
+            <div class="chat-input-area">
+              <textarea id="chatInput" class="chat-input" rows="1"
+                        placeholder="Type your message... (Enter to send, Shift+Enter for new line)"></textarea>
+              <button id="sendBtn" class="btn btn-primary" onclick="sendChatMessage()">
+                Send
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── TTS Panel ───────────────────────────────────────────────── -->
+      <div id="ttsPanel" class="tab-panel">
+        <div class="tts-grid">
+          <div class="card">
+            <div class="card-title">&#127908; Text-to-Speech</div>
+            <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1rem">
+              Convert text to natural-sounding speech using MiMo V2.5 TTS with built-in voices.
+            </p>
+            <div class="form-group">
+              <label>Text to Speak</label>
+              <textarea id="ttsText" rows="6"
+                        placeholder="Enter the text you want to convert to speech..."></textarea>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Voice</label>
+                <select id="ttsVoice"></select>
+              </div>
+              <div class="form-group">
+                <label>Style Prompt (optional)</label>
+                <input type="text" id="ttsStyle"
+                       placeholder="e.g., Bright and cheerful tone" />
+              </div>
+            </div>
+            <button id="ttsBtn" class="btn btn-primary" onclick="generateSpeech()">
+              Generate Speech
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-title">&#127911; Preview</div>
+            <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1rem">
+              Your generated audio will appear here.
+            </p>
+            <div id="ttsPlayer" class="audio-player-wrapper" style="display:none"></div>
+            <div class="welcome-message" style="padding:2rem">
+              <div class="welcome-icon">&#127925;</div>
+              <p>Generate speech to preview audio here</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Voice Design Panel ──────────────────────────────────────── -->
+      <div id="voiceDesignPanel" class="tab-panel">
+        <div class="tts-grid">
+          <div class="card">
+            <div class="card-title">&#127912; Voice Design</div>
+            <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1rem">
+              Describe a voice character and MiMo will generate speech in that style.
+              No preset voices needed — just describe what you want.
+            </p>
+            <div class="form-group">
+              <label>Voice Description</label>
+              <textarea id="vdDescription" rows="3"
+                        placeholder="e.g., A warm, gentle female voice with a slight British accent, speaking slowly and clearly like a bedtime storyteller..."></textarea>
+            </div>
+            <div class="form-group">
+              <label>Text to Speak</label>
+              <textarea id="vdText" rows="4"
+                        placeholder="Enter the text to be spoken in the designed voice..."></textarea>
+            </div>
+            <button id="vdBtn" class="btn btn-primary" onclick="generateVoiceDesign()">
+              Generate Custom Voice
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-title">&#127911; Preview</div>
+            <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1rem">
+              Your custom voice audio will appear here.
+            </p>
+            <div id="vdPlayer" class="audio-player-wrapper" style="display:none"></div>
+            <div class="welcome-message" style="padding:2rem">
+              <div class="welcome-icon">&#127908;</div>
+              <p>Design a voice to preview audio here</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Summarize Panel ─────────────────────────────────────────── -->
+      <div id="summarizePanel" class="tab-panel">
+        <div class="summarize-grid">
+          <div class="card">
+            <div class="card-title">&#128221; AI Summarizer</div>
+            <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:1rem">
+              Paste any text, article, or document and MiMo will generate a concise summary with key points.
+            </p>
+            <div class="form-group">
+              <label>Text to Summarize</label>
+              <textarea id="summarizeInput" rows="10"
+                        placeholder="Paste your article, document, or any long text here..."></textarea>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Model</label>
+                <select id="summarizeModel"></select>
+              </div>
+              <div class="form-group">
+                <label>Output Language</label>
+                <select id="summarizeLang">
+                  <option value="english">English</option>
+                  <option value="chinese">Chinese</option>
+                  <option value="indonesian">Indonesian</option>
+                  <option value="japanese">Japanese</option>
+                  <option value="korean">Korean</option>
+                  <option value="spanish">Spanish</option>
+                </select>
+              </div>
+            </div>
+            <button id="summarizeBtn" class="btn btn-primary" onclick="summarizeText()">
+              Summarize
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Summary Result</div>
+            <div id="summarizeResult" class="summary-result">
+              <span style="color:var(--text-muted)">Your summary will appear here...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
