@@ -1,10 +1,10 @@
-"""MiMo AI Studio — Backend API powered by Xiaomi MiMo."""
+"""MiMo AI Studio v2.0 — Backend API powered by Xiaomi MiMo."""
 
 import base64
 import json
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,10 +16,12 @@ from config import (
     CHAT_MODELS,
     MIMO_API_KEY,
     MIMO_BASE_URL,
+    PROMPT_TEMPLATES,
+    SYSTEM_PERSONAS,
     TTS_MODELS,
 )
 
-app = FastAPI(title="MiMo AI Studio", version="1.0.0")
+app = FastAPI(title="MiMo AI Studio", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,6 +56,21 @@ async def list_models():
     )
 
 
+@app.get("/api/status")
+async def api_status():
+    return {"has_server_key": bool(MIMO_API_KEY)}
+
+
+@app.get("/api/templates")
+async def list_templates():
+    return PROMPT_TEMPLATES
+
+
+@app.get("/api/personas")
+async def list_personas():
+    return SYSTEM_PERSONAS
+
+
 # ── Chat ─────────────────────────────────────────────────────────────────────
 
 
@@ -69,6 +86,7 @@ class ChatRequest(BaseModel):
     max_tokens: int = 2048
     stream: bool = True
     api_key: Optional[str] = None
+    system_prompt: Optional[str] = None
 
 
 @app.post("/api/chat")
@@ -76,14 +94,14 @@ async def chat(req: ChatRequest):
     client = get_client(req.api_key)
     messages = [{"role": m.role, "content": m.content} for m in req.messages]
 
+    system_prompt = req.system_prompt or "You are MiMo, an AI assistant developed by Xiaomi. You are helpful, harmless, and honest."
     if not any(m["role"] == "system" for m in messages):
-        messages.insert(0, {
-            "role": "system",
-            "content": "You are MiMo, an AI assistant developed by Xiaomi. You are helpful, harmless, and honest.",
-        })
+        messages.insert(0, {"role": "system", "content": system_prompt})
 
     if req.stream:
         def generate():
+            prompt_tokens = 0
+            completion_tokens = 0
             stream = client.chat.completions.create(
                 model=req.model,
                 messages=messages,
@@ -95,6 +113,17 @@ async def chat(req: ChatRequest):
                 if chunk.choices and chunk.choices[0].delta.content:
                     data = json.dumps({"content": chunk.choices[0].delta.content})
                     yield f"data: {data}\n\n"
+                if chunk.usage:
+                    prompt_tokens = chunk.usage.prompt_tokens
+                    completion_tokens = chunk.usage.completion_tokens
+            usage_data = json.dumps({
+                "usage": {
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": prompt_tokens + completion_tokens,
+                }
+            })
+            yield f"data: {usage_data}\n\n"
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(generate(), media_type="text/event-stream")
@@ -114,6 +143,54 @@ async def chat(req: ChatRequest):
             "total_tokens": completion.usage.total_tokens,
         },
     }
+
+
+# ── Chat with Image (Multimodal) ────────────────────────────────────────────
+
+
+@app.post("/api/chat/multimodal")
+async def chat_multimodal(
+    message: str = Form(...),
+    model: str = Form("mimo-v2-omni"),
+    api_key: str = Form(""),
+    system_prompt: str = Form(""),
+    image: UploadFile = File(None),
+):
+    client = get_client(api_key or None)
+
+    content = []
+
+    if image:
+        image_data = await image.read()
+        b64_image = base64.b64encode(image_data).decode("utf-8")
+        mime = image.content_type or "image/png"
+        content.append({
+            "type": "image_url",
+            "image_url": {"url": f"data:{mime};base64,{b64_image}"},
+        })
+
+    content.append({"type": "text", "text": message})
+
+    sys_prompt = system_prompt or "You are MiMo, an AI assistant developed by Xiaomi. You are helpful, harmless, and honest."
+    messages = [
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": content},
+    ]
+
+    def generate():
+        stream = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_completion_tokens=2048,
+            stream=True,
+        )
+        for chunk in stream:
+            if chunk.choices and chunk.choices[0].delta.content:
+                data = json.dumps({"content": chunk.choices[0].delta.content})
+                yield f"data: {data}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(generate(), media_type="text/event-stream")
 
 
 # ── Text-to-Speech ───────────────────────────────────────────────────────────
