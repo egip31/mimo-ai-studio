@@ -13,6 +13,7 @@ let personas = [];
 let uploadedImage = null;
 let isRecording = false;
 let recognition = null;
+let hasServerKey = false;
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */
 
@@ -26,7 +27,10 @@ function escapeHtml(str) {
 }
 
 function getApiKey() {
-  return $("#apiKeyInput").value.trim();
+  const userKey = $("#apiKeyInput").value.trim();
+  if (userKey) return userKey;
+  if (hasServerKey) return "";
+  return "";
 }
 
 function renderMarkdown(text) {
@@ -125,18 +129,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   try {
-    const [modelsRes, templatesRes, personasRes] = await Promise.all([
+    const [modelsRes, templatesRes, personasRes, statusRes] = await Promise.all([
       fetch(`${API_BASE}/api/models`),
       fetch(`${API_BASE}/api/templates`),
       fetch(`${API_BASE}/api/personas`),
+      fetch(`${API_BASE}/api/status`),
     ]);
     const modelsData = await modelsRes.json();
     templates = await templatesRes.json();
     personas = await personasRes.json();
+    const statusData = await statusRes.json();
+    hasServerKey = statusData.has_server_key || false;
     populateModels(modelsData);
     populateTemplates();
     populatePersonas();
     setPersona(personas[0]);
+    updateApiStatus();
   } catch (e) {
     console.error("Failed to load config:", e);
   }
@@ -247,11 +255,15 @@ function populateModels(data) {
 /* ── API Status ──────────────────────────────────────────────────────────── */
 
 function updateApiStatus() {
-  const key = getApiKey();
+  const userKey = $("#apiKeyInput").value.trim();
   const badge = $("#apiStatus");
-  if (key) {
+  if (userKey) {
     badge.className = "status-badge connected";
-    badge.innerHTML = '<span class="status-dot"></span> Connected';
+    badge.innerHTML = '<span class="status-dot"></span> Custom Key';
+  } else if (hasServerKey) {
+    badge.className = "status-badge connected";
+    badge.innerHTML = '<span class="status-dot"></span> Ready';
+    $("#apiKeyInput").placeholder = "Server key active (optional override)";
   } else {
     badge.className = "status-badge disconnected";
     badge.innerHTML = '<span class="status-dot"></span> No API Key';
@@ -570,7 +582,7 @@ async function sendChatMessage(isRegenerate = false) {
   if (!isRegenerate && !text && !uploadedImage) return;
 
   const apiKey = getApiKey();
-  if (!apiKey) {
+  if (!apiKey && !hasServerKey) {
     showToast("Please enter your MiMo API key first", "warning");
     $("#apiKeyInput").focus();
     return;
@@ -893,7 +905,7 @@ async function generateSpeech() {
   if (!text) { showToast("Please enter text to synthesize", "warning"); return; }
 
   const apiKey = getApiKey();
-  if (!apiKey) { showToast("Please enter your MiMo API key first", "warning"); return; }
+  if (!apiKey && !hasServerKey) { showToast("Please enter your MiMo API key first", "warning"); return; }
 
   const btn = $("#ttsBtn");
   btn.disabled = true;
@@ -951,7 +963,7 @@ async function generateVoiceDesign() {
   if (!description || !text) { showToast("Please fill in both fields", "warning"); return; }
 
   const apiKey = getApiKey();
-  if (!apiKey) { showToast("Please enter your MiMo API key first", "warning"); return; }
+  if (!apiKey && !hasServerKey) { showToast("Please enter your MiMo API key first", "warning"); return; }
 
   const btn = $("#vdBtn");
   btn.disabled = true;
@@ -1006,7 +1018,7 @@ async function summarizeText() {
   if (!text) { showToast("Please enter text to summarize", "warning"); return; }
 
   const apiKey = getApiKey();
-  if (!apiKey) { showToast("Please enter your MiMo API key first", "warning"); return; }
+  if (!apiKey && !hasServerKey) { showToast("Please enter your MiMo API key first", "warning"); return; }
 
   const btn = $("#summarizeBtn");
   const result = $("#summarizeResult");

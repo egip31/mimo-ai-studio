@@ -56,6 +56,11 @@ async def list_models():
     )
 
 
+@app.get("/api/status")
+async def api_status():
+    return {"has_server_key": bool(MIMO_API_KEY)}
+
+
 @app.get("/api/templates")
 async def list_templates():
     return PROMPT_TEMPLATES
